@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RP-News</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+
+<style>
+/* =========================================================
+   CSS-ПЕРЕМЕННЫЕ (тема) — меняются админом и пишутся в Firestore
+   ========================================================= */
+:root {
+  --bg: #0f0f14;
+  --bg-card: #1a1a22;
+  --bg-elev: #24242f;
+  --text: #e8e8f0;
+  --text-dim: #9090a0;
+  --accent: #7c5cff;
+  --accent-hover: #9579ff;
+  --danger: #ff5c6c;
+  --success: #4cd98a;
+  --warn: #ffb547;
+  --border: #2e2e3a;
+  --radius: 12px;
+  --font: 'Segoe UI', Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  min-height: 100vh;
+}
+
+/* Шапка */
+header {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+header h1 { font-size: 20px; color: var(--accent); }
+header nav button {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  border-radius: 6px;
+  margin-left: 4px;
+}
+header nav button:hover { background: var(--bg-elev); }
+header nav button.active { background: var(--accent); color: white; }
+
+/* Основной контейнер */
+main {
+  max-width: 1100px;
+  margin: 20px auto;
+  padding: 0 20px;
+}
+
+/* Карточки */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.news-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.news-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform .15s, border-color .15s;
+}
+.news-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.news-card img {
+  width: 100%; height: 160px; object-fit: cover;
+  background: var(--bg-elev);
+}
+.news-card .body { padding: 12px; }
+.news-card h3 { font-size: 15px; margin-bottom: 6px; }
+.news-card .meta { font-size: 12px; color: var(--text-dim); }
+.news-card .dissolved { color: var(--warn); font-style: italic; }
+
+/* Формы */
+input, textarea, select {
+  width: 100%;
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  margin-bottom: 10px;
+}
+input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+textarea { min-height: 100px; resize: vertical; }
+
+button.btn {
+  background: var(--accent);
+  color: white;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+button.btn:hover { background: var(--accent-hover); }
+button.btn.danger { background: var(--danger); }
+button.btn.secondary { background: var(--bg-elev); color: var(--text); }
+button.btn.small { padding: 6px 12px; font-size: 12px; }
+
+/* Модалка */
+.modal-bg {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.7);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+.modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  max-width: 500px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.modal h2 { margin-bottom: 14px; }
+
+/* Бейджи ролей */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.badge.admin { background: var(--danger); color: white; }
+.badge.mod { background: var(--warn); color: #222; }
+.badge.user { background: var(--bg-elev); color: var(--text-dim); }
+
+/* Уведомления */
+.toast {
+  position: fixed;
+  bottom: 20px; right: 20px;
+  background: var(--bg-elev);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  padding: 12px 18px;
+  border-radius: 8px;
+  z-index: 2000;
+  animation: slideIn .3s;
+}
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Комментарии */
+.comment {
+  background: var(--bg-elev);
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.comment .head { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+
+/* Лайки */
+.like-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 4px 10px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.like-btn.liked { border-color: var(--danger); color: var(--danger); }
+
+/* Скрытое */
+.hidden { display: none !important; }
+
+/* Адаптив */
+@media (max-width: 600px) {
+  header { flex-direction: column; gap: 8px; }
+  header nav { display: flex; flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+
+<!-- ================== ШАПКА ================== -->
+<header>
+  <h1>🎭 RP-News</h1>
+  <nav id="nav">
+    <button data-page="feed" class="active">Лента</button>
+    <button data-page="forums">Форумы</button>
+    <button data-page="agencies">Агентства</button>
+    <button data-page="profile">Кабинет</button>
+    <button data-page="moderation" class="hidden" id="btnMod">Модерация</button>
+    <button data-page="admin" class="hidden" id="btnAdmin">Админ</button>
+    <button id="btnAuth">Войти</button>
+  </nav>
+</header>
+
+<main id="main"></main>
+
+<!-- ================== ЛОГИКА ================== -->
+<script>
+/* =========================================================
+   FIREBASE КОНФИГ — ВСТАВЬ СЮДА СВОИ КЛЮЧИ
+   ========================================================= */
+const firebaseConfig = {
+    apiKey: "AIzaSyCqd1bsZHhR9XJ8Cfw6gISSXLog9VV6GmY",
+    authDomain: "rp-news-b36bf.firebaseapp.com",
+    projectId: "rp-news-b36bf",
+    storageBucket: "rp-news-b36bf.firebasestorage.app",
+    messagingSenderId: "158884286135",
+    appId: "1:158884286135:web:5044d17f4bfad0c1c58732",
+    measurementId: "G-D4TYJ0GM48"
+  };
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+/* =========================================================
+   ГЛОБАЛЬНОЕ СОСТОЯНИЕ
+   ========================================================= */
+const state = {
+  user: null,        // Firebase user
+  profile: null,     // { role, nickname, avatar, ... }
+  currentPage: 'feed',
+  siteSettings: {}
+};
+
+/* =========================================================
+   УТИЛИТЫ
+   ========================================================= */
+const $ = sel => document.querySelector(sel);
+const $$ = sel => document.querySelectorAll(sel);
+const el = (tag, props = {}, children = []) => {
+  const e = document.createElement(tag);
+  Object.entries(props).forEach(([k, v]) => {
+    if (k === 'class') e.className = v;
+    else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  });
+  children.forEach(c => c && e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
+  return e;
+};
+const timeAgo = ts => {
+  const d = new Date(ts);
+  return d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+};
+const toast = msg => {
+  const t = el('div', {class: 'toast'}, [msg]);
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+};
+
+/* =========================================================
+   ЗАГРУЗКА НАСТРОЕК САЙТА (темы)
+   ========================================================= */
+async function loadSiteSettings() {
+  const doc = await db.collection('siteSettings').doc('theme').get();
+  if (doc.exists) {
+    state.siteSettings = doc.data();
+    const vars = state.siteSettings.cssVariables || {};
+    Object.entries(vars).forEach(([k, v]) => {
+      document.documentElement.style.setProperty(k, v);
+    });
+  }
+}
+
+/* =========================================================
+   АВТОРИЗАЦИЯ
+   ========================================================= */
+auth.onAuthStateChanged(async user => {
+  state.user = user;
+  if (user) {
+    const profDoc = await db.collection('users').doc(user.uid).get();
+    if (profDoc.exists) {
+      state.profile = profDoc.data();
+    } else {
+      // На случай если документ не создан (старые юзеры)
+      state.profile = { role: 'user', nickname: user.email.split('@')[0], createdAt: Date.now() };
+    }
+    $('#btnAuth').textContent = 'Выйти';
+    updateRoleButtons();
+  } else {
+    state.profile = null;
+    $('#btnAuth').textContent = 'Войти';
+    $('#btnMod').classList.add('hidden');
+    $('#btnAdmin').classList.add('hidden');
+  }
+  render();
+});
+
+function updateRoleButtons() {
+  if (!state.profile) return;
+  if (['moderator', 'admin'].includes(state.profile.role)) {
+    $('#btnMod').classList.remove('hidden');
+  } else {
+    $('#btnMod').classList.add('hidden');
+  }
+  if (state.profile.role === 'admin') {
+    $('#btnAdmin').classList.remove('hidden');
+  } else {
+    $('#btnAdmin').classList.add('hidden');
+  }
+}
+
+$('#btnAuth').onclick = async () => {
+  if (state.user) {
+    await auth.signOut();
+    return;
+  }
+  showAuthModal();
+};
+
+function showAuthModal() {
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal'}, [
+      el('h2', {}, ['Вход / Регистрация']),
+      el('input', {id: 'authEmail', type: 'email', placeholder: 'Email'}),
+      el('input', {id: 'authNick', type: 'text', placeholder: 'Никнейм'}),
+      el('input', {id: 'authPass', type: 'password', placeholder: 'Пароль'}),
+      el('button', {class: 'btn', onclick: doLogin}, ['Войти']),
+      el('button', {class: 'btn secondary', onclick: doRegister, style: 'margin-left:8px'}, ['Регистрация']),
+      el('button', {class: 'btn secondary', onclick: () => m.remove(), style: 'margin-left:8px'}, ['Отмена'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+async function doLogin() {
+  try {
+    await auth.signInWithEmailAndPassword($('#authEmail').value, $('#authPass').value);
+    document.querySelector('.modal-bg').remove();
+    toast('Добро пожаловать!');
+  } catch (e) { toast('Ошибка: ' + e.message); }
+}
+
+async function doRegister() {
+  const email = $('#authEmail').value;
+  const nick = $('#authNick').value;
+  const pass = $('#authPass').value;
+  if (!email || !nick || !pass) return toast('Заполни все поля');
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(email, pass);
+    await db.collection('users').doc(cred.user.uid).set({
+      email, nickname: nick, role: 'user',
+      avatar: '', createdAt: Date.now(), settings: {}
+    });
+    document.querySelector('.modal-bg').remove();
+    toast('Аккаунт создан!');
+  } catch (e) { toast('Ошибка: ' + e.message); }
+}
+
+/* =========================================================
+   НАВИГАЦИЯ
+   ========================================================= */
+$$('#nav button[data-page]').forEach(b => {
+  b.onclick = () => {
+    $$('#nav button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.currentPage = b.dataset.page;
+    render();
+  };
+});
+
+/* =========================================================
+   РЕНДЕР СТРАНИЦ
+   ========================================================= */
+async function render() {
+  const main = $('#main');
+  main.innerHTML = '';
+  switch (state.currentPage) {
+    case 'feed': await renderFeed(main); break;
+    case 'forums': await renderForums(main); break;
+    case 'agencies': await renderAgencies(main); break;
+    case 'profile': renderProfile(main); break;
+    case 'moderation': await renderModeration(main); break;
+    case 'admin': renderAdmin(main); break;
+  }
+}
+
+/* ---------- ЛЕНТА ---------- */
+async function renderFeed(root) {
+  root.appendChild(el('h2', {style: 'margin-bottom:14px'}, ['📰 Лента новостей']));
+
+  if (state.user) {
+    const createBtn = el('button', {class: 'btn', style: 'margin-bottom:14px', onclick: showCreateNewsModal}, ['+ Предложить новость']);
+    root.appendChild(createBtn);
+  }
+
+  const snap = await db.collection('news')
+    .where('status', '==', 'approved')
+    .orderBy('createdAt', 'desc')
+    .limit(50)
+    .get();
+
+  const grid = el('div', {class: 'news-grid'});
+  snap.forEach(doc => {
+    const n = doc.data();
+    const agencyLabel = n.agencyDissolved
+      ? `<span class="dissolved">~расформировано</span>`
+      : (n.agencyName || '');
+
+    const card = el('div', {class: 'news-card', onclick: () => openNews(doc.id)}, [
+      el('img', {src: n.image || 'https://via.placeholder.com/400x200/1a1a22/7c5cff?text=RP', alt: ''}),
+      el('div', {class: 'body'}, [
+        el('h3', {}, [n.title]),
+        el('div', {class: 'meta', html: `${agencyLabel} • ${timeAgo(n.createdAt)}`})
+      ])
+    ]);
+    grid.appendChild(card);
+  });
+
+  if (snap.empty) {
+    grid.appendChild(el('div', {class: 'card'}, ['Пока нет новостей. Будь первым!']));
+  }
+  root.appendChild(grid);
+}
+
+async function openNews(id) {
+  const doc = await db.collection('news').doc(id).get();
+  if (!doc.exists) return;
+  const n = doc.data();
+
+  // подтянем лайки
+  const likesSnap = await db.collection('news').doc(id).collection('likes').get();
+  const likedByMe = state.user ? likesSnap.docs.some(d => d.id === state.user.uid) : false;
+
+  // комментарии
+  const commentsSnap = await db.collection('comments')
+    .where('newsId', '==', id)
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  const agencyLabel = n.agencyDissolved ? ' ~расформировано' : (n.agencyName ? ' • ' + n.agencyName : '');
+
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal', style: 'max-width:700px'}, [
+      el('h2', {}, [n.title]),
+      el('div', {class: 'meta', style: 'margin-bottom:12px; color: var(--text-dim); font-size:13px'},
+        [`${timeAgo(n.createdAt)}${agencyLabel}`]),
+      n.image ? el('img', {src: n.image, style: 'width:100%; border-radius:8px; margin-bottom:12px'}) : null,
+      el('div', {style: 'line-height:1.6; white-space:pre-wrap; margin-bottom:16px'}, [n.content]),
+
+      // лайки
+      el('div', {style: 'margin-bottom:16px'}, [
+        el('button', {
+          class: 'like-btn' + (likedByMe ? ' liked' : ''),
+          onclick: async () => { await toggleLike(id); m.remove(); openNews(id); }
+        }, [likedByMe ? '❤️ ' : '🤍 ', String(likesSnap.size)])
+      ]),
+
+      // удаление модератором/админом
+      (state.profile && ['moderator','admin'].includes(state.profile.role))
+        ? el('button', {class: 'btn danger small', style: 'margin-bottom:16px', onclick: async () => {
+            await db.collection('news').doc(id).update({status: 'deleted'});
+            m.remove(); render();
+            notify(n.authorId, `Твоя новость "${n.title}" была удалена модерацией.`);
+            toast('Новость удалена');
+          }}, ['Удалить новость'])
+        : null,
+
+      el('h3', {style: 'margin-bottom:10px'}, ['Комментарии']),
+      ...commentsSnap.docs.map(c => {
+        const cd = c.data();
+        return el('div', {class: 'comment'}, [
+          el('div', {class: 'head'}, [`${cd.authorNick || 'anon'} • ${timeAgo(cd.createdAt)}`]),
+          el('div', {}, [cd.content]),
+          (state.profile && ['moderator','admin'].includes(state.profile.role))
+            ? el('button', {class: 'btn danger small', style: 'margin-top:6px', onclick: async () => {
+                await c.ref.delete();
+                m.remove(); openNews(id);
+                notify(cd.authorId, `Твой комментарий под новостью "${n.title}" удалён модерацией.`);
+              }}, ['Удалить'])
+            : null
+        ]);
+      }),
+
+      state.user ? el('div', {style: 'margin-top:10px'}, [
+        el('textarea', {id: 'commentText', placeholder: 'Напиши комментарий...'}),
+        el('button', {class: 'btn', onclick: async () => {
+          const txt = $('#commentText').value.trim();
+          if (!txt) return;
+          await db.collection('comments').add({
+            newsId: id,
+            authorId: state.user.uid,
+            authorNick: state.profile.nickname,
+            content: txt,
+            createdAt: Date.now()
+          });
+          m.remove(); openNews(id);
+        }}, ['Отправить'])
+      ]) : el('div', {style: 'color: var(--text-dim)'}, ['Войди, чтобы комментировать']),
+
+      el('button', {class: 'btn secondary', style: 'margin-top:14px', onclick: () => m.remove()}, ['Закрыть'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+async function toggleLike(newsId) {
+  if (!state.user) return toast('Войди, чтобы ставить лайки');
+  const ref = db.collection('news').doc(newsId).collection('likes').doc(state.user.uid);
+  const doc = await ref.get();
+  if (doc.exists) await ref.delete();
+  else await ref.set({at: Date.now()});
+}
+
+function showCreateNewsModal() {
+  // пользователь выбирает одно из своих агентств (или предлагает от себя)
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal'}, [
+      el('h2', {}, ['Предложить новость']),
+      el('p', {style: 'color: var(--text-dim); margin-bottom:10px; font-size:13px'},
+        ['Заявка уйдёт на модерацию. После одобрения появится в ленте.']),
+      el('input', {id: 'nTitle', placeholder: 'Заголовок'}),
+      el('input', {id: 'nImage', placeholder: 'URL картинки (необязательно)'}),
+      el('textarea', {id: 'nContent', placeholder: 'Текст новости...'}),
+      el('button', {class: 'btn', onclick: async () => {
+        const title = $('#nTitle').value.trim();
+        const content = $('#nContent').value.trim();
+        if (!title || !content) return toast('Заполни заголовок и текст');
+        await db.collection('requests').add({
+          type: 'news',
+          userId: state.user.uid,
+          userNick: state.profile.nickname,
+          data: { title, content, image: $('#nImage').value.trim() },
+          status: 'pending',
+          createdAt: Date.now()
+        });
+        m.remove();
+        toast('Заявка отправлена на модерацию');
+      }}, ['Отправить на модерацию']),
+      el('button', {class: 'btn secondary', style: 'margin-left:8px', onclick: () => m.remove()}, ['Отмена'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+/* ---------- ФОРУМЫ ---------- */
+async function renderForums(root) {
+  root.appendChild(el('h2', {style: 'margin-bottom:14px'}, ['💬 Форумы']));
+
+  if (state.user) {
+    root.appendChild(el('button', {class: 'btn', style: 'margin-bottom:14px', onclick: showCreateForumModal},
+      ['+ Предложить форум']));
+  }
+
+  const snap = await db.collection('forums')
+    .where('status', '==', 'approved')
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  if (snap.empty) {
+    root.appendChild(el('div', {class: 'card'}, ['Пока нет форумов.']));
+    return;
+  }
+
+  snap.forEach(doc => {
+    const f = doc.data();
+    root.appendChild(el('div', {class: 'card', style: 'cursor:pointer', onclick: () => openForum(doc.id)}, [
+      el('h3', {}, [f.title]),
+      el('div', {class: 'meta'}, [`от ${f.ownerNick} • ${timeAgo(f.createdAt)}`])
+    ]));
+  });
+}
+
+function showCreateForumModal() {
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal'}, [
+      el('h2', {}, ['Предложить форум']),
+      el('input', {id: 'fTitle', placeholder: 'Название форума'}),
+      el('button', {class: 'btn', onclick: async () => {
+        const t = $('#fTitle').value.trim();
+        if (!t) return toast('Введи название');
+        await db.collection('requests').add({
+          type: 'forum',
+          userId: state.user.uid,
+          userNick: state.profile.nickname,
+          data: { title: t },
+          status: 'pending',
+          createdAt: Date.now()
+        });
+        m.remove(); toast('Заявка отправлена');
+      }}, ['Отправить']),
+      el('button', {class: 'btn secondary', style: 'margin-left:8px', onclick: () => m.remove()}, ['Отмена'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+async function openForum(id) {
+  const doc = await db.collection('forums').doc(id).get();
+  if (!doc.exists) return;
+  const f = doc.data();
+  const postsSnap = await db.collection('forumPosts')
+    .where('forumId', '==', id)
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal', style: 'max-width:700px'}, [
+      el('h2', {}, [f.title]),
+      el('div', {style: 'margin: 14px 0'},
+        postsSnap.docs.map(p => {
+          const pd = p.data();
+          return el('div', {class: 'comment'}, [
+            el('div', {class: 'head'}, [`${pd.authorNick} • ${timeAgo(pd.createdAt)}`]),
+            el('div', {}, [pd.content])
+          ]);
+        })
+      ),
+      state.user ? el('div', {}, [
+        el('textarea', {id: 'postText', placeholder: 'Напиши пост...'}),
+        el('button', {class: 'btn', onclick: async () => {
+          const t = $('#postText').value.trim();
+          if (!t) return;
+          await db.collection('forumPosts').add({
+            forumId: id,
+            authorId: state.user.uid,
+            authorNick: state.profile.nickname,
+            content: t,
+            createdAt: Date.now()
+          });
+          m.remove(); openForum(id);
+        }}, ['Отправить'])
+      ]) : el('div', {style: 'color: var(--text-dim)'}, ['Войди, чтобы писать']),
+      el('button', {class: 'btn secondary', style: 'margin-top:14px', onclick: () => m.remove()}, ['Закрыть'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+/* ---------- АГЕНТСТВА ---------- */
+async function renderAgencies(root) {
+  root.appendChild(el('h2', {style: 'margin-bottom:14px'}, ['📡 Информационные агентства']));
+
+  if (state.user) {
+    root.appendChild(el('button', {class: 'btn', style: 'margin-bottom:14px', onclick: showCreateAgencyModal},
+      ['+ Создать агентство']));
+  }
+
+  const snap = await db.collection('agencies')
+    .where('status', '==', 'approved')
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  if (snap.empty) {
+    root.appendChild(el('div', {class: 'card'}, ['Пока нет агентств.']));
+    return;
+  }
+
+  snap.forEach(doc => {
+    const a = doc.data();
+    const isOwner = state.user && a.ownerId === state.user.uid;
+    root.appendChild(el('div', {class: 'card'}, [
+      el('h3', {}, [a.name]),
+      el('div', {class: 'meta'}, [`владелец: ${a.ownerNick} • ${timeAgo(a.createdAt)}`]),
+      isOwner ? el('button', {class: 'btn danger small', style: 'margin-top:8px', onclick: async () => {
+        if (!confirm('Расформировать агентство? Его новости останутся, но с пометкой.')) return;
+        await doc.ref.update({dissolved: true, dissolvedAt: Date.now()});
+        toast('Агентство расформировано');
+        render();
+      }}, ['Расформировать']) : null
+    ]));
+  });
+}
+
+function showCreateAgencyModal() {
+  const m = el('div', {class: 'modal-bg'}, [
+    el('div', {class: 'modal'}, [
+      el('h2', {}, ['Заявка на агентство']),
+      el('p', {style: 'color: var(--text-dim); margin-bottom:10px; font-size:13px'},
+        ['Ты сможешь иметь несколько агентств. Одобрение — модерацией.']),
+      el('input', {id: 'aName', placeholder: 'Название агентства'}),
+      el('button', {class: 'btn', onclick: async () => {
+        const n = $('#aName').value.trim();
+        if (!n) return toast('Введи название');
+        await db.collection('requests').add({
+          type: 'agency',
+          userId: state.user.uid,
+          userNick: state.profile.nickname,
+          data: { name: n },
+          status: 'pending',
+          createdAt: Date.now()
+        });
+        m.remove(); toast('Заявка отправлена');
+      }}, ['Отправить']),
+      el('button', {class: 'btn secondary', style: 'margin-left:8px', onclick: () => m.remove()}, ['Отмена'])
+    ])
+  ]);
+  document.body.appendChild(m);
+}
+
+/* ---------- КАБИНЕТ ---------- */
+function renderProfile(root) {
+  if (!state.user) {
+    root.appendChild(el('div', {class: 'card'}, ['Войди, чтобы видеть кабинет.']));
+    return;
+  }
+  const p = state.profile;
+  root.appendChild(el('div', {class: 'card'}, [
+    el('h2', {}, [p.nickname || 'Без ника']),
+    el('div', {class: 'meta'}, [p.email || state.user.email]),
+    el('div', {style: 'margin:8px 0'}, [
+      el('span', {class: 'badge ' + (p.role === 'admin' ? 'admin' : p.role === 'moderator' ? 'mod' : 'user')}, [p.role])
+    ]),
+    el('div', {class: 'meta'}, ['Регистрация: ' + timeAgo(p.createdAt)]),
+    el('hr', {style: 'margin: 14px 0; border-color: var(--border)'}),
+    el('h3', {style: 'margin-bottom:10px'}, ['Мои агентства']),
+  ]));
+
+  // подгружаем агентства юзера
+  db.collection('agencies').where('ownerId', '==', state.user.uid).get().then(snap => {
+    const box = el('div');
+    if (snap.empty) box.appendChild(el('div', {class: 'meta'}, ['У тебя пока нет агентств.']));
+    snap.forEach(doc => {
+      const a = doc.data();
+      box.appendChild(el('div', {class: 'card'}, [
+        el('div', {}, [a.name + (a.dissolved ? ' ~расформировано' : '')]),
+        el('button', {class: 'btn danger small', style: 'margin-top:6px', onclick: async () => {
+          if (!confirm('Удалить агентство?')) return;
+          await doc.ref.update({dissolved: true, dissolvedAt: Date.now()});
+          render();
+        }}, ['Расформировать'])
+      ]));
+    });
+    root.appendChild(box);
+  });
+
+  // настройки оформления
+  root.appendChild(el('div', {class: 'card', style: 'margin-top:14px'}, [
+    el('h3', {style: 'margin-bottom:10px'}, ['Личное оформление']),
+    el('input', {id: 'setNick', placeholder: 'Никнейм', value: p.nickname || ''}),
+    el('input', {id: 'setAvatar', placeholder: 'URL аватара', value: p.avatar || ''}),
+    el('button', {class: 'btn', onclick: async () => {
+      await db.collection('users').doc(state.user.uid).update({
+        nickname: $('#setNick').value.trim(),
+        avatar: $('#setAvatar').value.trim()
+      });
+      state.profile.nickname = $('#setNick').value.trim();
+      state.profile.avatar = $('#setAvatar').value.trim();
+      toast('Сохранено');
+    }}, ['Сохранить'])
+  ]));
+}
+
+/* ---------- МОДЕРАЦИЯ ---------- */
+async function renderModeration(root) {
+  if (!state.profile || !['moderator','admin'].includes(state.profile.role)) {
+    root.appendChild(el('div', {class: 'card'}, ['Нет доступа.']));
+    return;
+  }
+  root.appendChild(el('h2', {style: 'margin-bottom:14px'}, ['🛡 Модерация']));
+
+  const snap = await db.collection('requests')
+    .where('status', '==', 'pending')
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  if (snap.empty) {
+    root.appendChild(el('div', {class: 'card'}, ['Заявок нет 🎉']));
+    return;
+  }
+
+  snap.forEach(doc => {
+    const r = doc.data();
+    const card = el('div', {class: 'card'}, [
+      el('div', {style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:8px'}, [
+        el('strong', {}, [`Тип: ${r.type}`]),
+        el('span', {class: 'meta'}, [`от ${r.userNick} • ${timeAgo(r.createdAt)}`])
+      ]),
+      el('div', {style: 'margin-bottom:10px'}, [
+        el('div', {}, [`Название: ${r.data.title || r.data.name || '—'}`]),
+        r.data.content ? el('div', {style: 'color: var(--text-dim); font-size:13px; margin-top:6px'},
+          [r.data.content.slice(0, 200) + (r.data.content.length > 200 ? '...' : '')]) : null
+      ]),
+      el('button', {class: 'btn small', onclick: () => approveRequest(doc.id, r)}, ['Одобрить']),
+      el('button', {class: 'btn danger small', style: 'margin-left:6px', onclick: () => rejectRequest(doc.id, r)}, ['Отклонить'])
+    ]);
+    root.appendChild(card);
+  });
+}
+
+async function approveRequest(reqId, req) {
+  if (req.type === 'news') {
+    // ищем агентство автора (если есть) или публикуем от его имени
+    const agSnap = await db.collection('agencies')
+      .where('ownerId', '==', req.userId)
+      .where('status', '==', 'approved')
+      .where('dissolved', '==', false)
+      .limit(1).get();
+    const ag = agSnap.docs[0]?.data();
+    await db.collection('news').add({
+      title: req.data.title,
+      content: req.data.content,
+      image: req.data.image || '',
+      authorId: req.userId,
+      agencyId: ag ? ag.id : null,
+      agencyName: ag ? ag.name : null,
+      agencyDissolved: false,
+      status: 'approved',
+      createdAt: Date.now()
+    });
+  } else if (req.type === 'forum') {
+    await db.collection('forums').add({
+      title: req.data.title,
+      ownerId: req.userId,
+      ownerNick: req.userNick,
+      status: 'approved',
+      createdAt: Date.now()
+    });
+  } else if (req.type === 'agency') {
+    await db.collection('agencies').add({
+      name: req.data.name,
+      ownerId: req.userId,
+      ownerNick: req.userNick,
+      status: 'approved',
+      dissolved: false,
+      createdAt: Date.now()
+    });
+  }
+  await db.collection('requests').doc(reqId).update({status: 'approved', resolvedAt: Date.now()});
+  notify(req.userId, `Твоя заявка (${req.type}) одобрена!`);
+  toast('Одобрено');
+  render();
+}
+
+async function rejectRequest(reqId, req) {
+  await db.collection('requests').doc(reqId).update({status: 'rejected', resolvedAt: Date.now()});
+  notify(req.userId, `Твоя заявка (${req.type}) отклонена.`);
+  toast('Отклонено');
+  render();
+}
+
+/* ---------- УВЕДОМЛЕНИЯ ---------- */
+async function notify(userId, message) {
+  if (!userId) return;
+  await db.collection('notifications').add({
+    userId, message, read: false, createdAt: Date.now()
+  });
+}
+
+/* ---------- АДМИНКА ---------- */
+function renderAdmin(root) {
+  if (!state.profile || state.profile.role !== 'admin') {
+    root.appendChild(el('div', {class: 'card'}, ['Нет доступа.']));
+    return;
+  }
+
+  root.appendChild(el('h2', {style: 'margin-bottom:14px'}, ['⚙ Админ-панель']));
+
+  // Управление ролями
+  root.appendChild(el('div', {class: 'card'}, [
+    el('h3', {style: 'margin-bottom:10px'}, ['Назначить роль']),
+    el('input', {id: 'roleEmail', placeholder: 'Email пользователя'}),
+    el('select', {id: 'roleSelect'}, [
+      el('option', {value: 'user'}, ['user']),
+      el('option', {value: 'moderator'}, ['moderator']),
+      el('option', {value: 'admin'}, ['admin'])
+    ]),
+    el('button', {class: 'btn', onclick: async () => {
+      const email = $('#roleEmail').value.trim();
+      const role = $('#roleSelect').value;
+      const snap = await db.collection('users').where('email', '==', email).limit(1).get();
+      if (snap.empty) return toast('Пользователь не найден');
+      await snap.docs[0].ref.update({role});
+      toast('Роль обновлена');
+    }}, ['Применить'])
+  ]));
+
+  // Темизация
+  const vars = state.siteSettings.cssVariables || {};
+  const themeCard = el('div', {class: 'card'}, [
+    el('h3', {style: 'margin-bottom:10px'}, ['🎨 CSS-переменные темы']),
+    ...['--bg','--bg-card','--bg-elev','--text','--text-dim','--accent','--accent-hover','--danger','--success','--warn','--border','--radius'].map(v =>
+      el('div', {style: 'display:flex; gap:8px; margin-bottom:6px; align-items:center'}, [
+        el('code', {style: 'width:160px; font-size:12px; color: var(--text-dim)'}, [v]),
+        el('input', {class: 'theme-var', 'data-var': v, value: vars[v] || '', style: 'margin:0; flex:1', placeholder: 'например #7c5cff'})
+      ])
+    ),
+    el('button', {class: 'btn', style: 'margin-top:10px', onclick: async () => {
+      const newVars = {};
+      $$('.theme-var').forEach(inp => {
+        if (inp.value.trim()) newVars[inp.dataset.var] = inp.value.trim();
+      });
+      await db.collection('siteSettings').doc('theme').set({cssVariables: newVars, updatedAt: Date.now()});
+      Object.entries(newVars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+      state.siteSettings.cssVariables = newVars;
+      toast('Тема сохранена');
+    }}, ['Сохранить тему'])
+  ]);
+  root.appendChild(themeCard);
+
+  // Массовая рассылка
+  root.appendChild(el('div', {class: 'card'}, [
+    el('h3', {style: 'margin-bottom:10px'}, ['📢 Общее уведомление']),
+    el('textarea', {id: 'broadcastMsg', placeholder: 'Текст уведомления для всех'}),
+    el('button', {class: 'btn', onclick: async () => {
+      const msg = $('#broadcastMsg').value.trim();
+      if (!msg) return;
+      const users = await db.collection('users').get();
+      const batch = db.batch();
+      users.docs.forEach(u => {
+        const ref = db.collection('notifications').doc();
+        batch.set(ref, {userId: u.id, message: msg, read: false, createdAt: Date.now()});
+      });
+      await batch.commit();
+      toast('Разослано ' + users.size + ' юзерам');
+    }}, ['Разослать'])
+  ]));
+}
+
+/* =========================================================
+   СТАРТ
+   ========================================================= */
+loadSiteSettings();
+</script>
+</body>
+</html>
